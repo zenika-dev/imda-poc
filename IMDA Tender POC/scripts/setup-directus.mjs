@@ -1,0 +1,433 @@
+#!/usr/bin/env node
+/**
+ * Directus provisioning for the IMDA Tender POC.
+ * Run: DIRECTUS_TOKEN=xxx npm run setup:directus
+ *
+ * Creates: design_systems, globals, navigation, pages (+ a `blocks` many-to-any
+ * field), and one collection per block (imported from the SAME blocks.config.js
+ * the frontend uses). Grants public read + seeds IMDA-style content and two
+ * design systems. Re-running is safe — existing collections are skipped.
+ */
+
+import { blockSchemas, blockCollections } from '../src/blocks/blocks.config.js'
+
+const BASE_URL = process.env.DIRECTUS_URL || 'http://localhost:8055'
+const TOKEN = process.env.DIRECTUS_TOKEN
+const EMAIL = process.env.DIRECTUS_EMAIL || 'admin@example.com'
+const PASSWORD = process.env.DIRECTUS_PASSWORD || 'password'
+let cachedToken = TOKEN
+
+async function getToken() {
+  if (cachedToken) return cachedToken
+  const res = await fetch(`${BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+  })
+  const json = await res.json()
+  cachedToken = json.data?.access_token
+  return cachedToken
+}
+
+async function api(method, path, body) {
+  const token = await getToken()
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  if (!res.ok) {
+    const err = await res.text()
+    console.warn(`  ⚠️  ${method} ${path} → ${res.status}: ${err.slice(0, 200)}`)
+    return null
+  }
+  return res.json()
+}
+
+// ─── Core collections ────────────────────────────────────────────────────────
+
+const select = (choices, def) => ({
+  type: 'string',
+  schema: def ? { default_value: def } : {},
+  meta: { interface: 'select-dropdown', options: { choices } },
+})
+
+const CORE_COLLECTIONS = [
+  {
+    collection: 'design_systems',
+    schema: {},
+    meta: { icon: 'palette', note: 'A full look — colors, type, shape — applied at runtime as CSS variables' },
+    fields: [
+      { field: 'name', type: 'string', meta: { interface: 'input' } },
+      { field: 'is_active', type: 'boolean', schema: { default_value: false }, meta: { interface: 'boolean', note: 'The active look. Keep exactly one active.' } },
+      { field: 'color_background', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_surface', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_surface_alt', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_primary', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_primary_contrast', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_secondary', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_accent', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_text', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_text_muted', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'color_border', type: 'string', meta: { interface: 'select-color' } },
+      { field: 'font_heading', type: 'string', meta: { interface: 'input', note: "CSS font-family stack" } },
+      { field: 'font_body', type: 'string', meta: { interface: 'input', note: 'CSS font-family stack' } },
+      { field: 'font_url', type: 'string', meta: { interface: 'input', note: 'Optional Google Fonts stylesheet URL' } },
+      { field: 'radius', type: 'string', meta: { interface: 'input', note: 'Base corner radius, e.g. 12px' } },
+      { field: 'shadow', type: 'string', meta: { interface: 'input', note: 'CSS box-shadow for cards' } },
+      { field: 'border_width', type: 'string', meta: { interface: 'input', note: 'e.g. 1px' } },
+    ],
+  },
+  {
+    collection: 'globals',
+    schema: {},
+    meta: { singleton: true, icon: 'settings', note: 'Global site settings' },
+    fields: [
+      { field: 'site_name', type: 'string', meta: { interface: 'input' } },
+      { field: 'logo', type: 'uuid', schema: {}, meta: { interface: 'file-image', special: ['file'] } },
+      { field: 'footer_text', type: 'text', meta: { interface: 'input-multiline' } },
+    ],
+  },
+  {
+    collection: 'navigation',
+    schema: {},
+    meta: { icon: 'menu', sort_field: 'sort', note: 'Main navbar items' },
+    fields: [
+      { field: 'sort', type: 'integer', meta: { interface: 'input', hidden: true } },
+      { field: 'label', type: 'string', meta: { interface: 'input' } },
+      { field: 'url', type: 'string', meta: { interface: 'input', note: 'Internal (/slug) or external (https://...)' } },
+    ],
+  },
+  {
+    collection: 'pages',
+    schema: {},
+    meta: { icon: 'description', note: 'Composable pages — built from blocks' },
+    fields: [
+      { field: 'status', ...select([{ text: 'Published', value: 'published' }, { text: 'Draft', value: 'draft' }], 'published') },
+      { field: 'title', type: 'string', meta: { interface: 'input' } },
+      { field: 'slug', type: 'string', meta: { interface: 'input', note: 'URL path, e.g. who-we-are (use "home" for /)' } },
+    ],
+  },
+]
+
+// ─── Many-to-any: pages.blocks ───────────────────────────────────────────────
+
+async function createBlocksM2A() {
+  // 1. Alias field on pages.
+  let res = await api('POST', '/fields/pages', {
+    field: 'blocks',
+    type: 'alias',
+    meta: { interface: 'list-m2a', special: ['m2a'], options: { enableCreate: true, enableSelect: false } },
+  })
+  console.log(res ? '  ✅ pages.blocks (M2A field)' : '  ⏭️  pages.blocks field')
+
+  // 2. Junction collection.
+  res = await api('POST', '/collections', {
+    collection: 'pages_blocks',
+    schema: {},
+    meta: { hidden: true, icon: 'import_export' },
+    fields: [
+      { field: 'pages_id', type: 'integer', schema: {}, meta: { hidden: true } },
+      { field: 'collection', type: 'string', schema: {}, meta: { hidden: true } },
+      { field: 'item', type: 'string', schema: {}, meta: { hidden: true } },
+      { field: 'sort', type: 'integer', schema: {}, meta: { hidden: true } },
+    ],
+  })
+  console.log(res ? '  ✅ pages_blocks (junction)' : '  ⏭️  pages_blocks junction')
+
+  // 3. Junction → pages (M2O side of the O2M `blocks`).
+  res = await api('POST', '/relations', {
+    collection: 'pages_blocks',
+    field: 'pages_id',
+    related_collection: 'pages',
+    schema: { on_delete: 'SET NULL' },
+    meta: {
+      many_collection: 'pages_blocks',
+      many_field: 'pages_id',
+      one_collection: 'pages',
+      one_field: 'blocks',
+      sort_field: 'sort',
+      junction_field: 'item',
+    },
+  })
+  console.log(res ? '  ✅ pages_blocks.pages_id → pages' : '  ⏭️  pages_blocks.pages_id')
+
+  // 4. Junction → any block collection (the "any" side).
+  res = await api('POST', '/relations', {
+    collection: 'pages_blocks',
+    field: 'item',
+    related_collection: null,
+    meta: {
+      many_collection: 'pages_blocks',
+      many_field: 'item',
+      one_collection: null,
+      one_collection_field: 'collection',
+      one_allowed_collections: blockCollections,
+      junction_field: 'pages_id',
+      sort_field: 'sort',
+    },
+  })
+  console.log(res ? `  ✅ pages_blocks.item → [${blockCollections.join(', ')}]` : '  ⏭️  pages_blocks.item')
+}
+
+// ─── File relations ──────────────────────────────────────────────────────────
+
+function collectFileFields() {
+  const map = { globals: ['logo'] }
+  for (const b of blockSchemas) {
+    const files = b.fields.filter((f) => f.meta?.special?.includes('file')).map((f) => f.field)
+    if (files.length) map[b.collection] = files
+  }
+  return map
+}
+
+async function createFileRelations() {
+  for (const [collection, fields] of Object.entries(collectFileFields())) {
+    for (const field of fields) {
+      const res = await api('POST', '/relations', {
+        collection,
+        field,
+        related_collection: 'directus_files',
+        schema: { on_delete: 'SET NULL' },
+        meta: { many_collection: collection, many_field: field, one_collection: 'directus_files' },
+      })
+      console.log(res ? `  ✅ ${collection}.${field} → directus_files` : `  ⏭️  ${collection}.${field}`)
+    }
+  }
+}
+
+// ─── Public read permissions ─────────────────────────────────────────────────
+
+// Directus v11: permissions reference a policy ID. Default Public policy:
+const PUBLIC_POLICY_ID = 'abf8a154-5b1c-4a46-ac9c-7300570f4f17'
+
+async function setPublicPermissions() {
+  const collections = [
+    'design_systems', 'globals', 'navigation', 'pages', 'pages_blocks',
+    'directus_files', ...blockCollections,
+  ]
+  for (const collection of collections) {
+    const res = await api('POST', '/permissions', {
+      collection,
+      action: 'read',
+      policy: PUBLIC_POLICY_ID,
+      permissions: {},
+      fields: ['*'],
+    })
+    console.log(res ? `  ✅ ${collection} (public read)` : `  ⏭️  ${collection}`)
+  }
+}
+
+// ─── Seed ────────────────────────────────────────────────────────────────────
+
+async function seedData() {
+  const year = new Date().getFullYear()
+
+  let res = await api('POST', '/items/design_systems', [
+    {
+      name: 'IMDA', is_active: true,
+      color_background: '#ffffff', color_surface: '#f5f3fa', color_surface_alt: '#ebe7f5',
+      color_primary: '#5b2a86', color_primary_contrast: '#ffffff',
+      color_secondary: '#e6007e', color_accent: '#ff6b35',
+      color_text: '#1c1330', color_text_muted: '#6b6478', color_border: '#e2dced',
+      font_heading: "'Poppins', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
+      font_url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap',
+      radius: '12px', shadow: '0 10px 30px -10px rgba(43, 26, 107, 0.25)', border_width: '1px',
+    },
+    {
+      name: 'SGDS Clean', is_active: false,
+      color_background: '#ffffff', color_surface: '#f0f4f8', color_surface_alt: '#e1e8f0',
+      color_primary: '#1357c9', color_primary_contrast: '#ffffff',
+      color_secondary: '#00a3a3', color_accent: '#f79009',
+      color_text: '#1a1a1a', color_text_muted: '#5b6b7b', color_border: '#d0d9e3',
+      font_heading: "'Inter', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
+      font_url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+      radius: '4px', shadow: '0 1px 2px rgba(0, 0, 0, 0.08)', border_width: '1px',
+    },
+  ])
+  console.log(res ? '  ✅ design_systems seeded' : '  ⏭️  design_systems')
+
+  res = await api('PATCH', '/items/globals', {
+    site_name: 'IMDA',
+    footer_text: `© ${year} Info-communications Media Development Authority. Proof of concept.`,
+  })
+  console.log(res ? '  ✅ globals seeded' : '  ⏭️  globals')
+
+  res = await api('POST', '/items/navigation', [
+    { label: 'Who We Are', url: '/who-we-are', sort: 1 },
+    { label: 'Regulations & Licensing', url: '/regulations', sort: 2 },
+    { label: 'Programmes & Grants', url: '/programmes', sort: 3 },
+    { label: 'News & Resources', url: '/news', sort: 4 },
+  ])
+  console.log(res ? '  ✅ navigation seeded' : '  ⏭️  navigation')
+
+  const pages = [
+    {
+      status: 'published', title: 'Home', slug: 'home',
+      blocks: [
+        { collection: 'block_hero', sort: 1, item: {
+          eyebrow: 'Singapore’s Digital Future',
+          headline: 'Building a vibrant digital economy and inclusive digital society',
+          subheading: 'IMDA develops and regulates the infocomm media sector to power Singapore’s digital transformation.',
+          cta_label: 'Explore our programmes', cta_url: '/programmes', variant: 'full',
+        } },
+        { collection: 'block_card_grid', sort: 2, item: {
+          heading: 'What we do', columns: 3,
+          cards: [
+            { icon: '📡', title: 'Develop Infocomm Media', text: 'Grow a competitive sector and a skilled, future-ready workforce.' },
+            { icon: '🛡️', title: 'Regulate & Protect', text: 'Safeguard consumers and enable trusted digital services.', url: '/regulations' },
+            { icon: '🚀', title: 'Drive Digital Adoption', text: 'Help businesses and people thrive in a digital-first Singapore.', url: '/programmes' },
+          ],
+        } },
+        { collection: 'block_cta', sort: 3, item: {
+          heading: 'Partner with IMDA',
+          text: 'Grants and programmes to accelerate your organisation’s digital journey.',
+          button_label: 'View grants', button_url: '/programmes', variant: 'banner',
+        } },
+      ],
+    },
+    {
+      status: 'published', title: 'Who We Are', slug: 'who-we-are',
+      blocks: [
+        { collection: 'block_hero', sort: 1, item: {
+          eyebrow: 'Who We Are', headline: 'About IMDA',
+          subheading: 'The Info-communications Media Development Authority drives Singapore’s digital transformation, develops talent, and builds a trusted, inclusive digital society.',
+          variant: 'split',
+        } },
+        { collection: 'block_rich_text', sort: 2, item: {
+          heading: 'Our Mission', align: 'left',
+          body: '<p>We develop a vibrant infocomm media sector that creates good jobs and connects communities. We regulate to protect consumers while enabling innovation.</p><p>From nationwide digital infrastructure to enterprise transformation and digital inclusion, IMDA works across the ecosystem to ready Singapore for the future.</p>',
+        } },
+        { collection: 'block_card_grid', sort: 3, item: {
+          heading: 'Our focus areas', columns: 3,
+          cards: [
+            { icon: '🌐', title: 'Digital Infrastructure', text: 'World-class connectivity and emerging tech foundations.' },
+            { icon: '🎓', title: 'Talent & Skills', text: 'Building a deep pool of digital and media talent.' },
+            { icon: '🤝', title: 'Digital Inclusion', text: 'Ensuring no one is left behind in our digital society.' },
+          ],
+        } },
+      ],
+    },
+    {
+      status: 'published', title: 'Programmes & Grants', slug: 'programmes',
+      blocks: [
+        { collection: 'block_hero', sort: 1, item: {
+          eyebrow: 'Programmes & Grants', headline: 'Fuel your digital transformation',
+          subheading: 'Support for enterprises, talent and the wider ecosystem at every stage of growth.',
+          cta_label: 'See latest news', cta_url: '/news', variant: 'centered',
+        } },
+        { collection: 'block_card_grid', sort: 2, item: {
+          heading: 'Find the right support', columns: 2,
+          cards: [
+            { icon: '🏢', title: 'SMEs Go Digital', text: 'Adopt digital solutions with pre-approved support.', url: '#' },
+            { icon: '💡', title: 'Digital Leaders', text: 'Build digital capabilities to scale regionally.', url: '#' },
+            { icon: '🎬', title: 'Media & Content', text: 'Grow Singapore’s media and creative industries.', url: '#' },
+            { icon: '🧑‍💻', title: 'TechSkills Accelerator', text: 'Reskill and place talent into tech roles.', url: '#' },
+          ],
+        } },
+        { collection: 'block_cta', sort: 3, item: {
+          heading: 'Not sure where to start?',
+          text: 'Speak with our team to find the programme that fits your goals.',
+          button_label: 'Contact us', button_url: '/news', variant: 'boxed',
+        } },
+      ],
+    },
+    {
+      status: 'published', title: 'Regulations & Licensing', slug: 'regulations',
+      blocks: [
+        { collection: 'block_hero', sort: 1, item: {
+          eyebrow: 'Regulations & Licensing', headline: 'Clear rules for a trusted digital ecosystem',
+          subheading: 'We license and regulate the infocomm media sector to protect consumers, enable competition, and build trust in digital services.',
+          variant: 'split',
+        } },
+        { collection: 'block_rich_text', sort: 2, item: {
+          heading: 'What we regulate', align: 'left',
+          body: '<p>IMDA administers legislation across telecommunications, media and data. Our frameworks balance consumer protection with room for innovation.</p><p>From spectrum and connectivity to content standards and online safety, we set the rules that keep Singapore’s digital ecosystem fair and trusted.</p>',
+        } },
+        { collection: 'block_card_grid', sort: 3, item: {
+          heading: 'Licensing areas', columns: 3,
+          cards: [
+            { icon: '📶', title: 'Telecommunications', text: 'Licences for network and service providers.' },
+            { icon: '📺', title: 'Media & Broadcast', text: 'Standards and licensing for media content.' },
+            { icon: '🔐', title: 'Data & Trust', text: 'Frameworks for data protection and online safety.' },
+          ],
+        } },
+        { collection: 'block_cta', sort: 4, item: {
+          heading: 'Need a licence?',
+          text: 'Find the right licence for your business and apply online.',
+          button_label: 'Explore licences', button_url: '/programmes', variant: 'banner',
+        } },
+      ],
+    },
+    {
+      status: 'published', title: 'News & Resources', slug: 'news',
+      blocks: [
+        { collection: 'block_hero', sort: 1, item: {
+          eyebrow: 'News & Resources', headline: 'Latest from IMDA',
+          subheading: 'Announcements, media releases and resources for the infocomm media community.',
+          variant: 'centered',
+        } },
+        { collection: 'block_card_grid', sort: 2, item: {
+          heading: 'Highlights', columns: 3,
+          cards: [
+            { icon: '📰', title: 'Media Releases', text: 'Official announcements and statements.', url: '#' },
+            { icon: '📊', title: 'Reports & Insights', text: 'Research on Singapore’s digital economy.', url: '#' },
+            { icon: '📅', title: 'Events', text: 'Conferences, workshops and industry events.', url: '#' },
+          ],
+        } },
+        { collection: 'block_cta', sort: 3, item: {
+          heading: 'Stay updated',
+          text: 'Subscribe to receive the latest news and resources from IMDA.',
+          button_label: 'Subscribe', button_url: '/who-we-are', variant: 'boxed',
+        } },
+      ],
+    },
+  ]
+
+  let ok = true
+  for (const page of pages) {
+    const r = await api('POST', '/items/pages', page)
+    if (!r) ok = false
+  }
+  console.log(ok ? '  ✅ pages + blocks seeded' : '  ⚠️  some pages failed')
+}
+
+// ─── Main ────────────────────────────────────────────────────────────────────
+
+async function main() {
+  console.log(`\n🔗 Connecting to Directus at ${BASE_URL}\n`)
+
+  console.log('📦 Creating core collections...')
+  for (const col of CORE_COLLECTIONS) {
+    const res = await api('POST', '/collections', col)
+    console.log(res ? `  ✅ ${col.collection}` : `  ⏭️  ${col.collection} (may already exist)`)
+  }
+
+  console.log('\n🧱 Creating block collections...')
+  for (const b of blockSchemas) {
+    const res = await api('POST', '/collections', {
+      collection: b.collection,
+      schema: {},
+      meta: { icon: b.icon, note: `Block: ${b.name}` },
+      fields: b.fields,
+    })
+    console.log(res ? `  ✅ ${b.collection}` : `  ⏭️  ${b.collection} (may already exist)`)
+  }
+
+  console.log('\n🔗 Creating pages.blocks many-to-any...')
+  await createBlocksM2A()
+
+  console.log('\n🔗 Creating file relations...')
+  await createFileRelations()
+
+  console.log('\n🔓 Setting public read permissions...')
+  await setPublicPermissions()
+
+  console.log('\n🌱 Seeding content...')
+  await seedData()
+
+  console.log('\n✨ Setup complete!\n')
+  console.log('👉 Next: npm run dev  →  http://localhost:5173\n')
+}
+
+main().catch(console.error)

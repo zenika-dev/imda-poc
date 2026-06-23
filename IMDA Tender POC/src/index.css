@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/*
+ * Semantic design tokens. Components reference ONLY these (bg-primary, text-muted,
+ * rounded-base, shadow-card, font-heading…) — never raw values. The values below
+ * are the IMDA defaults for first paint; <ThemeProvider> overrides the matching
+ * CSS variables at runtime from the active `design_systems` row in Directus, so
+ * the whole site reskins with no rebuild. See src/lib/theme.ts.
+ */
+@theme {
+  --color-background: #ffffff;
+  --color-surface: #f5f3fa;
+  --color-surface-alt: #ebe7f5;
+  --color-primary: #5b2a86;
+  --color-primary-contrast: #ffffff;
+  --color-secondary: #e6007e;
+  --color-accent: #ff6b35;
+  --color-text: #1c1330;
+  --color-text-muted: #6b6478;
+  --color-border: #e2dced;
+
+  --font-heading: 'Poppins', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+
+  --radius-base: 12px;
+
+  --shadow-card: 0 10px 30px -10px rgba(43, 26, 107, 0.25);
+}
+
+:root {
+  /* Not a Tailwind namespace; referenced via arbitrary values where needed. */
+  --border-width: 1px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--color-text);
+  background: var(--color-background);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+}
+
+#root {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
