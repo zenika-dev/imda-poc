@@ -8,8 +8,24 @@ export function useNavigation() {
 
   useEffect(() => {
     directus
-      .request(readItems('navigation', { sort: ['sort'], limit: -1 }))
-      .then((rows) => setItems(rows as NavItem[]))
+      .request(readItems('navigation', { fields: ['*'], sort: ['sort'], limit: -1 }))
+      .then((flat) => {
+        const map = new Map<number, NavItem>()
+        for (const item of flat) map.set(item.id, { ...(item as NavItem), children: [] })
+
+        const roots: NavItem[] = []
+        for (const item of map.values()) {
+          const parentId = item.parent
+          if (parentId == null) {
+            roots.push(item)
+          } else if (typeof parentId === 'number' && map.has(parentId)) {
+            map.get(parentId)!.children!.push(item)
+          } else {
+            roots.push(item)
+          }
+        }
+        setItems(roots)
+      })
       .catch(() => {})
   }, [])
 

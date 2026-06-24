@@ -59,6 +59,13 @@ npm run setup:directus
   ✅ block_card_grid
   ✅ block_cta
 
+🔗 Adding navigation dropdown fields...
+  ✅ navigation.parent
+  ✅ navigation.description
+  ✅ navigation.image
+  ✅ navigation.parent → navigation (self-ref)
+  ✅ navigation.image → directus_files
+
 🔗 Creating pages.blocks many-to-any...
   ✅ pages.blocks (M2A field)
   ✅ pages_blocks (junction)
@@ -93,13 +100,13 @@ npm run dev
 
 ## 1. Set the scene (30 seconds, on the site)
 
-**Do:** Show the running IMDA site — navbar, hero, the "What we do" cards, the CTA.
+**Do:** Show the running IMDA site — navbar (hover a dropdown item), hero, the "What we do" cards, the CTA.
 
 **Say:**
-- "Everything on this page — the nav, the sections, the copy, and the entire
-  visual style — comes from Directus. Nothing here is hardcoded."
-- "A content manager built this page by stacking **blocks**. Let me show you what
-  they can change without ever calling us."
+- "Everything on this page — the nav, the dropdowns, the sections, the copy, and
+  the entire visual style — comes from Directus. Nothing here is hardcoded."
+- "A content manager built this page by stacking **blocks** and wiring up the
+  nav sub-sections. Let me show you what they can change without ever calling us."
 
 ---
 
@@ -234,10 +241,10 @@ artifacts in the repo.
   others `false`.
 - **Full wipe (start clean):**
   ```bash
-  docker rm -f directus
-  docker volume rm directus-database directus-uploads
+  npm run reset:directus
   ```
-  then repeat the Pre-flight steps.
+  Removes the container + volumes, starts a fresh one, waits for it to be ready,
+  then runs setup automatically. Takes ~30 s.
 
 ## If something breaks mid-demo
 

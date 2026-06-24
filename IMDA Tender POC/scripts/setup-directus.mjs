@@ -196,10 +196,76 @@ async function createFileRelations() {
   }
 }
 
+// ─── Navigation dropdown fields (parent + description + image) ───────────────
+
+async function addNavigationDropdownFields() {
+  let res = await api('POST', '/fields/navigation', {
+    field: 'parent',
+    type: 'integer',
+    schema: { is_nullable: true },
+    meta: { interface: 'select-dropdown-m2o', note: 'Parent item — leave empty for top-level' },
+  })
+  console.log(res ? '  ✅ navigation.parent' : '  ⏭️  navigation.parent')
+
+  res = await api('POST', '/fields/navigation', {
+    field: 'description',
+    type: 'text',
+    meta: { interface: 'input-multiline', note: 'Short description shown in the mega-menu panel' },
+  })
+  console.log(res ? '  ✅ navigation.description' : '  ⏭️  navigation.description')
+
+  res = await api('POST', '/fields/navigation', {
+    field: 'image',
+    type: 'uuid',
+    schema: {},
+    meta: { interface: 'file-image', special: ['file'] },
+  })
+  console.log(res ? '  ✅ navigation.image' : '  ⏭️  navigation.image')
+
+  // Self-referential M2O: navigation.parent → navigation (exposes `children` O2M alias)
+  {
+    const existing = await api('GET', '/relations/navigation/parent')
+    if (existing?.data) {
+      const patched = await api('PATCH', '/relations/navigation/parent', {
+        meta: { one_collection: 'navigation', one_field: 'children', sort_field: 'sort' },
+      })
+      console.log(patched ? '  ✅ navigation.parent → navigation (self-ref updated)' : '  ⚠️  navigation.parent relation (patch failed)')
+    } else {
+      const created = await api('POST', '/relations', {
+        collection: 'navigation',
+        field: 'parent',
+        related_collection: 'navigation',
+        schema: { on_delete: 'SET NULL' },
+        meta: {
+          many_collection: 'navigation',
+          many_field: 'parent',
+          one_collection: 'navigation',
+          one_field: 'children',
+          sort_field: 'sort',
+        },
+      })
+      console.log(created ? '  ✅ navigation.parent → navigation (self-ref)' : '  ⚠️  navigation.parent relation (failed)')
+    }
+  }
+
+  res = await api('POST', '/relations', {
+    collection: 'navigation',
+    field: 'image',
+    related_collection: 'directus_files',
+    schema: { on_delete: 'SET NULL' },
+    meta: { many_collection: 'navigation', many_field: 'image', one_collection: 'directus_files' },
+  })
+  console.log(res ? '  ✅ navigation.image → directus_files' : '  ⏭️  navigation.image relation')
+}
+
 // ─── Public read permissions ─────────────────────────────────────────────────
 
 // Directus v11: permissions reference a policy ID. Default Public policy:
 const PUBLIC_POLICY_ID = 'abf8a154-5b1c-4a46-ac9c-7300570f4f17'
+
+// Fields allowed per collection. navigation needs `children.*` so the
+// O2M self-referential alias is traversable by the public policy.
+const COLLECTION_FIELDS = {}
 
 async function setPublicPermissions() {
   const collections = [
@@ -207,14 +273,27 @@ async function setPublicPermissions() {
     'directus_files', ...blockCollections,
   ]
   for (const collection of collections) {
+    const fields = COLLECTION_FIELDS[collection] ?? ['*']
     const res = await api('POST', '/permissions', {
       collection,
       action: 'read',
       policy: PUBLIC_POLICY_ID,
       permissions: {},
-      fields: ['*'],
+      fields,
     })
-    console.log(res ? `  ✅ ${collection} (public read)` : `  ⏭️  ${collection}`)
+    // POST fails if the permission already exists — find and PATCH it instead
+    if (!res) {
+      const existing = await api('GET', `/permissions?filter[collection][_eq]=${collection}&filter[action][_eq]=read&filter[policy][_eq]=${PUBLIC_POLICY_ID}&limit=1`)
+      const id = existing?.data?.[0]?.id
+      if (id) {
+        const patched = await api('PATCH', `/permissions/${id}`, { fields })
+        console.log(patched ? `  ✅ ${collection} (public read — updated)` : `  ⚠️  ${collection} (patch failed)`)
+      } else {
+        console.log(`  ⏭️  ${collection}`)
+      }
+    } else {
+      console.log(`  ✅ ${collection} (public read)`)
+    }
   }
 }
 
@@ -223,43 +302,93 @@ async function setPublicPermissions() {
 async function seedData() {
   const year = new Date().getFullYear()
 
-  let res = await api('POST', '/items/design_systems', [
-    {
-      name: 'IMDA', is_active: true,
-      color_background: '#ffffff', color_surface: '#f5f3fa', color_surface_alt: '#ebe7f5',
-      color_primary: '#5b2a86', color_primary_contrast: '#ffffff',
-      color_secondary: '#e6007e', color_accent: '#ff6b35',
-      color_text: '#1c1330', color_text_muted: '#6b6478', color_border: '#e2dced',
-      font_heading: "'Poppins', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
-      font_url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap',
-      radius: '12px', shadow: '0 10px 30px -10px rgba(43, 26, 107, 0.25)', border_width: '1px',
-    },
-    {
-      name: 'SGDS Clean', is_active: false,
-      color_background: '#ffffff', color_surface: '#f0f4f8', color_surface_alt: '#e1e8f0',
-      color_primary: '#1357c9', color_primary_contrast: '#ffffff',
-      color_secondary: '#00a3a3', color_accent: '#f79009',
-      color_text: '#1a1a1a', color_text_muted: '#5b6b7b', color_border: '#d0d9e3',
-      font_heading: "'Inter', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
-      font_url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
-      radius: '4px', shadow: '0 1px 2px rgba(0, 0, 0, 0.08)', border_width: '1px',
-    },
-  ])
-  console.log(res ? '  ✅ design_systems seeded' : '  ⏭️  design_systems')
+  // ── Design systems ──────────────────────────────────────────────────────────
+  const existingDS = await api('GET', '/items/design_systems?limit=1&fields=id')
+  if (existingDS?.data?.length > 0) {
+    console.log('  ⏭️  design_systems (already seeded)')
+  } else {
+    const res = await api('POST', '/items/design_systems', [
+      {
+        name: 'IMDA', is_active: true,
+        color_background: '#ffffff', color_surface: '#f5f3fa', color_surface_alt: '#ebe7f5',
+        color_primary: '#5b2a86', color_primary_contrast: '#ffffff',
+        color_secondary: '#e6007e', color_accent: '#ff6b35',
+        color_text: '#1c1330', color_text_muted: '#6b6478', color_border: '#e2dced',
+        font_heading: "'Poppins', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
+        font_url: 'https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap',
+        radius: '12px', shadow: '0 10px 30px -10px rgba(43, 26, 107, 0.25)', border_width: '1px',
+      },
+      {
+        name: 'SGDS Clean', is_active: false,
+        color_background: '#ffffff', color_surface: '#f0f4f8', color_surface_alt: '#e1e8f0',
+        color_primary: '#1357c9', color_primary_contrast: '#ffffff',
+        color_secondary: '#00a3a3', color_accent: '#f79009',
+        color_text: '#1a1a1a', color_text_muted: '#5b6b7b', color_border: '#d0d9e3',
+        font_heading: "'Inter', system-ui, sans-serif", font_body: "'Inter', system-ui, sans-serif",
+        font_url: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+        radius: '4px', shadow: '0 1px 2px rgba(0, 0, 0, 0.08)', border_width: '1px',
+      },
+    ])
+    console.log(res ? '  ✅ design_systems seeded' : '  ⚠️  design_systems failed')
+  }
 
-  res = await api('PATCH', '/items/globals', {
+  // ── Globals (PATCH is always safe) ─────────────────────────────────────────
+  const gRes = await api('PATCH', '/items/globals', {
     site_name: 'IMDA',
     footer_text: `© ${year} Info-communications Media Development Authority. Proof of concept.`,
   })
-  console.log(res ? '  ✅ globals seeded' : '  ⏭️  globals')
+  console.log(gRes ? '  ✅ globals seeded' : '  ⏭️  globals')
 
-  res = await api('POST', '/items/navigation', [
-    { label: 'Who We Are', url: '/who-we-are', sort: 1 },
-    { label: 'Regulations & Licensing', url: '/regulations', sort: 2 },
-    { label: 'Programmes & Grants', url: '/programmes', sort: 3 },
-    { label: 'News & Resources', url: '/news', sort: 4 },
-  ])
-  console.log(res ? '  ✅ navigation seeded' : '  ⏭️  navigation')
+  // ── Navigation ──────────────────────────────────────────────────────────────
+  const existingNav = await api('GET', '/items/navigation?limit=1&fields=id')
+  if (existingNav?.data?.length > 0) {
+    console.log('  ⏭️  navigation (already seeded — delete all items in Directus admin to re-seed)')
+  } else {
+    const topNavRes = await api('POST', '/items/navigation', [
+      { label: 'Who We Are', url: '/who-we-are', sort: 1 },
+      { label: 'Regulations & Licensing', url: '/regulations', sort: 2, description: 'As a regulator, we seek a vibrant business environment where businesses thrive and consumer interests are protected.' },
+      { label: 'Programmes & Grants', url: '/programmes', sort: 3, description: 'Support for enterprises, talent and the wider ecosystem at every stage of growth.' },
+      { label: 'News & Resources', url: '/news', sort: 4 },
+    ])
+    console.log(topNavRes ? '  ✅ navigation top-level seeded' : '  ⚠️  navigation failed')
+
+    if (topNavRes) {
+      // Directus wraps batch results in { data: [...] }
+      const topItems = topNavRes.data ?? []
+      const byLabel = Object.fromEntries(topItems.map((n) => [n.label, n.id]))
+
+      const regulationsParent = byLabel['Regulations & Licensing']
+      const programmesParent = byLabel['Programmes & Grants']
+
+      const children = []
+      if (regulationsParent) {
+        children.push(
+          { label: 'Regulations', url: '/regulations', sort: 1, parent: regulationsParent, description: 'IMDA has put in place guidelines, acts, and codes of practice to bring clarity to the industry and provide more informed choices for consumers.' },
+          { label: 'Licences', url: '/regulations', sort: 2, parent: regulationsParent, description: 'IMDA administers various licences, creating a level playing field for the various industry players and licensees.' },
+        )
+      }
+      if (programmesParent) {
+        children.push(
+          { label: 'SMEs Go Digital', url: '/programmes', sort: 1, parent: programmesParent, description: 'Adopt pre-approved digital solutions to improve productivity and grow your business.' },
+          { label: 'TechSkills Accelerator', url: '/programmes', sort: 2, parent: programmesParent, description: 'Reskill and place talent into in-demand tech roles across the economy.' },
+          { label: 'Digital Leaders', url: '/programmes', sort: 3, parent: programmesParent, description: 'Build deep digital capabilities to scale and expand regionally.' },
+          { label: 'Media & Content', url: '/programmes', sort: 4, parent: programmesParent, description: "Grow Singapore's media and creative industries with dedicated support." },
+        )
+      }
+
+      if (children.length) {
+        const childRes = await api('POST', '/items/navigation', children)
+        console.log(childRes ? '  ✅ navigation sub-items seeded' : '  ⚠️  navigation sub-items failed')
+      }
+    }
+  }
+
+  // ── Pages ───────────────────────────────────────────────────────────────────
+  const existingPages = await api('GET', '/items/pages?limit=1&fields=id')
+  if (existingPages?.data?.length > 0) {
+    console.log('  ⏭️  pages (already seeded — delete all items in Directus admin to re-seed)')
+    return
+  }
 
   const pages = [
     {
@@ -389,7 +518,7 @@ async function seedData() {
     const r = await api('POST', '/items/pages', page)
     if (!r) ok = false
   }
-  console.log(ok ? '  ✅ pages + blocks seeded' : '  ⚠️  some pages failed')
+  console.log(ok ? '  ✅ pages + blocks seeded' : '  ⚠️  some pages failed (check M2A setup above)')
 }
 
 // ─── Main ────────────────────────────────────────────────────────────────────
@@ -413,6 +542,9 @@ async function main() {
     })
     console.log(res ? `  ✅ ${b.collection}` : `  ⏭️  ${b.collection} (may already exist)`)
   }
+
+  console.log('\n🔗 Adding navigation dropdown fields...')
+  await addNavigationDropdownFields()
 
   console.log('\n🔗 Creating pages.blocks many-to-any...')
   await createBlocksM2A()

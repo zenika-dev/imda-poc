@@ -52,6 +52,10 @@ export interface NavItem {
   label: string
   url: string
   sort?: number
+  description?: string
+  image?: string | DirectusFile
+  parent?: number | null
+  children?: NavItem[]
 }
 
 // ─── Blocks ───────────────────────────────────────────────────────────────────

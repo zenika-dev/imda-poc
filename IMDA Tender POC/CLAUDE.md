@@ -4,13 +4,18 @@ React 19 + TS + Vite + Tailwind v4 + Directus. Content, page composition, and th
 **design language** all live in Directus so content managers self-serve the FE
 with no deploy. Read this before changing code so every change stays consistent.
 
-## The two ideas everything hangs off
+## The three ideas everything hangs off
 
 1. **Theming = data.** A `design_systems` row (colors, fonts, radius, shadow) is
    applied at runtime as CSS variables by `src/components/ThemeProvider.tsx`.
    Switching the active row reskins the whole site.
 2. **Composition = blocks.** A `pages` row has a `blocks` many-to-any field. Each
    block type is its own Directus collection + a React component.
+3. **Navigation = data.** The `navigation` collection is self-referential
+   (`parent` M2O → `children` O2M alias). Top-level items with children render a
+   desktop mega-menu panel and a mobile accordion. Each item has an optional
+   `description` and `image`. `useNavigation` fetches the flat list and builds the
+   tree client-side; `Navbar.tsx` renders it with click-outside close.
 
 ## Hard rules
 
@@ -46,8 +51,11 @@ in `src/lib/types.ts`, and the component in sync.
 src/
   blocks/         blocks.config.js (SSOT) · manifest.ts · BlockRenderer.tsx · components/
   components/     ThemeProvider · DesignSwitcher · ui/ (Button, Container, Section) · layout/
-  hooks/          useGlobals · useNavigation · usePage
+                  layout/Navbar.tsx — NavLink helper · ChildCard (mega-menu card) · desktop
+                  mega-menu panel · mobile accordion; click-outside via headerRef
+  hooks/          useGlobals · useNavigation (flat→tree) · usePage
   lib/            directus · assets · theme · themeContext · types
+                  types.ts NavItem: id, label, url, sort, description?, image?, parent?, children?
   pages/          Page.tsx (renders blocks for a slug; "home" = /)
-scripts/          setup-directus.mjs (provisioning + seed)
+scripts/          setup-directus.mjs (provisioning + seed; idempotent — checks existing data)
 ```

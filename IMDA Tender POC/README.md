@@ -16,6 +16,9 @@ Built with **React 19 + TypeScript + Vite + Tailwind CSS v4** + `@directus/sdk`.
   applied at runtime as CSS variables. Edit it → the whole site reskins, no deploy.
 - **Composition = blocks.** Pages are an ordered many-to-any list of section
   blocks. Reorder/add/remove them in Directus → the layout changes, no deploy.
+- **Navigation = data.** The navbar is driven by a `navigation` collection with
+  self-referential parent/children — content managers add dropdown sub-sections
+  (with descriptions and images) without touching code.
 - **Kit extension via skills.** New blocks and design systems are scaffolded by
   the Claude Code skills in [`.claude/skills/`](../.claude/skills/).
 
@@ -40,9 +43,11 @@ DIRECTUS_TOKEN="your-static-token" npm run setup:directus
 npm run dev
 ```
 
-`setup:directus` creates `design_systems`, `globals`, `navigation`, `pages` (with
-the `blocks` M2A), one collection per block, grants public read, and seeds
-IMDA-style content + two design systems. Re-running is safe.
+`setup:directus` creates `design_systems`, `globals`, `navigation` (with
+`parent`/`description`/`image` dropdown fields + self-referential relation),
+`pages` (with the `blocks` M2A), one collection per block, grants public read,
+and seeds IMDA-style content + two design systems + nav sub-items. Re-running is
+safe — existing collections, fields, and seed rows are skipped.
 
 | Variable          | Default                   | Description                        |
 | ----------------- | ------------------------- | ---------------------------------- |
@@ -66,9 +71,10 @@ a new design system from a reference — kit extension in minutes.
 
 ## Scripts
 
-| Command                 | Description                          |
-| ----------------------- | ------------------------------------ |
-| `npm run dev`           | Vite dev server (HMR).               |
-| `npm run build`         | Type-check + build.                  |
-| `npm run lint`          | ESLint.                              |
-| `npm run setup:directus`| Provision + seed Directus.           |
+| Command                  | Description                                               |
+| ------------------------ | --------------------------------------------------------- |
+| `npm run dev`            | Vite dev server (HMR).                                    |
+| `npm run build`          | Type-check + build.                                       |
+| `npm run lint`           | ESLint.                                                   |
+| `npm run setup:directus` | Provision + seed Directus (idempotent).                   |
+| `npm run reset:directus` | Wipe container + volumes, recreate, wait, then run setup. |
