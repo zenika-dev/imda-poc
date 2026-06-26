@@ -74,6 +74,11 @@ async function uploadFile(filename) {
   return (await res.json()).data?.id ?? null
 }
 
+async function importFileFromUrl(url, title) {
+  const res = await api('POST', '/files/import', { url, data: { title } })
+  return res?.data?.id ?? null
+}
+
 // ─── Core collections ────────────────────────────────────────────────────────
 
 const select = (choices, def) => ({
@@ -115,6 +120,7 @@ const CORE_COLLECTIONS = [
     fields: [
       { field: 'site_name', type: 'string', meta: { interface: 'input' } },
       { field: 'logo', type: 'uuid', schema: {}, meta: { interface: 'file-image', special: ['file'] } },
+      { field: 'favicon', type: 'uuid', schema: {}, meta: { interface: 'file-image', special: ['file'], note: 'Browser tab icon (ICO, PNG, or SVG)' } },
       { field: 'footer_text', type: 'text', meta: { interface: 'input-multiline' } },
     ],
   },
@@ -203,7 +209,7 @@ async function createBlocksM2A() {
 // ─── File relations ──────────────────────────────────────────────────────────
 
 function collectFileFields() {
-  const map = { globals: ['logo'] }
+  const map = { globals: ['logo', 'favicon'] }
   for (const b of blockSchemas) {
     const files = b.fields.filter((f) => f.meta?.special?.includes('file')).map((f) => f.field)
     if (files.length) map[b.collection] = files
@@ -363,9 +369,21 @@ async function seedData() {
   }
 
   // ── Globals (PATCH is always safe) ─────────────────────────────────────────
+  const logoId = await importFileFromUrl(
+    'https://www.imda.gov.sg/assets/45d45448-2de8-424a-ae25-cf45b181e3d9',
+    'IMDA Logo',
+  )
+  console.log(logoId ? `  ✅ globals logo uploaded → ${logoId}` : '  ⚠️  globals logo upload failed (skipped)')
+  const faviconId = await importFileFromUrl(
+    'https://www.imda.gov.sg/favicon.ico',
+    'IMDA Favicon',
+  )
+  console.log(faviconId ? `  ✅ globals favicon uploaded → ${faviconId}` : '  ⚠️  globals favicon upload failed (skipped)')
   const gRes = await api('PATCH', '/items/globals', {
     site_name: 'IMDA',
     footer_text: `© ${year} Info-communications Media Development Authority. Proof of concept.`,
+    ...(logoId ? { logo: logoId } : {}),
+    ...(faviconId ? { favicon: faviconId } : {}),
   })
   console.log(gRes ? '  ✅ globals seeded' : '  ⏭️  globals')
 
