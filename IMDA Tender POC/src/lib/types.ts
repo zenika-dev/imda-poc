@@ -93,6 +93,20 @@ export interface CardGridBlock {
   cards?: Card[]
 }
 
+export interface HeroCarouselSlide {
+  headline: string
+  subheading?: string
+  image?: string
+  cta_label?: string
+  cta_url?: string
+}
+
+export interface HeroCarouselBlock {
+  id: number
+  slides?: HeroCarouselSlide[]
+  autoplay_interval?: number
+}
+
 export interface CtaBlock {
   id: number
   heading?: string
@@ -107,7 +121,7 @@ export interface PageBlock {
   id: number
   collection: string
   sort?: number
-  item: HeroBlock | RichTextBlock | CardGridBlock | CtaBlock
+  item: HeroBlock | HeroCarouselBlock | RichTextBlock | CardGridBlock | CtaBlock
 }
 
 export interface Page {
@@ -132,6 +146,7 @@ export interface Schema {
   navigation: NavItem[]
   pages: Page[]
   block_hero: HeroBlock[]
+  block_hero_carousel: HeroCarouselBlock[]
   block_rich_text: RichTextBlock[]
   block_card_grid: CardGridBlock[]
   block_cta: CtaBlock[]

@@ -23,7 +23,7 @@ docker run -d --name "$CONTAINER" \
   directus/directus
 
 echo "⏳ Waiting for Directus to be ready..."
-until curl -sf "$URL/server/health" | grep -q '"status":"ok"'; do
+until curl -sf "$URL/server/ping" | grep -q "pong"; do
   printf "."
   sleep 2
 done

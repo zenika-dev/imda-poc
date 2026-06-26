@@ -29,15 +29,15 @@ function NavLink({
 }
 
 function ChildCard({ child, onClick }: { child: NavItem; onClick: () => void }) {
-  const imgSrc = child.image ? assetUrl(child.image, { width: 128, height: 80 }) : null
+  const imgSrc = child.image ? assetUrl(child.image, { width: 130, height: 85 }) : null
   return (
     <NavLink
       url={child.url}
       onClick={onClick}
-      className="group flex items-start gap-4 rounded-base p-3 transition-colors hover:bg-surface-alt"
+      className="group flex items-start gap-4 rounded-base py-4 px-5 transition-colors hover:bg-surface-alt"
     >
       {imgSrc && (
-        <img src={imgSrc} alt={child.label} className="h-16 w-24 shrink-0 rounded object-cover" />
+        <img src={imgSrc} alt={child.label} className="h-[85px] w-[130px] shrink-0 rounded object-cover" />
       )}
       <div>
         <p className="font-medium text-text transition-colors group-hover:text-primary">{child.label}</p>
@@ -77,10 +77,10 @@ export function Navbar() {
   return (
     <header ref={headerRef} className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
       <Container>
-        <div className="flex h-16 items-center justify-between">
+        <div className="flex h-20 items-center justify-between">
           <Link to="/" className="flex items-center gap-2" onClick={closeAll}>
             {logoSrc ? (
-              <img src={logoSrc} alt={globals?.site_name ?? 'Logo'} className="h-8 w-auto object-contain" />
+              <img src={logoSrc} alt={globals?.site_name ?? 'Logo'} className="h-10 w-auto object-contain" />
             ) : (
               <span className="text-2xl font-semibold tracking-tight text-primary">
                 {globals?.site_name ?? 'IMDA'}
@@ -156,16 +156,18 @@ export function Navbar() {
         return (
           <div key={`dd-${item.id}`} className="border-t border-border bg-surface shadow-card">
             <Container>
-              <div className="flex gap-16 py-8">
-                <div className="hidden w-64 shrink-0 md:block">
+              <div className="flex gap-16 py-10">
+                <div className="hidden w-72 shrink-0 md:block">
                   <p className="text-base font-semibold text-text">{item.label}</p>
                   {item.description && (
                     <p className="mt-2 text-sm leading-relaxed text-text-muted">{item.description}</p>
                   )}
                 </div>
-                <div className="grid flex-1 grid-cols-2 gap-3">
+                <div className="grid flex-1 grid-cols-2 gap-x-0 gap-y-0">
                   {item.children.map((child) => (
-                    <ChildCard key={child.id} child={child} onClick={closeAll} />
+                    <li key={child.id} className="list-none px-4">
+                      <ChildCard child={child} onClick={closeAll} />
+                    </li>
                   ))}
                 </div>
               </div>

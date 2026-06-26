@@ -10,6 +10,11 @@
  */
 
 import { blockSchemas, blockCollections } from '../src/blocks/blocks.config.js'
+import { readFileSync } from 'fs'
+import { dirname, join } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const BASE_URL = process.env.DIRECTUS_URL || 'http://localhost:8055'
 const TOKEN = process.env.DIRECTUS_TOKEN
@@ -42,6 +47,31 @@ async function api(method, path, body) {
     return null
   }
   return res.json()
+}
+
+async function uploadFile(filename) {
+  const token = await getToken()
+  const ext = filename.split('.').pop()
+  const mimes = { webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' }
+  const filePath = join(__dirname, '../public/images', filename)
+  let buf
+  try { buf = readFileSync(filePath) } catch {
+    console.warn(`  ⚠️  uploadFile: ${filename} not found at ${filePath}`)
+    return null
+  }
+  const fd = new FormData()
+  fd.append('file', new Blob([buf], { type: mimes[ext] ?? 'application/octet-stream' }), filename)
+  const res = await fetch(`${BASE_URL}/files`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: fd,
+  })
+  if (!res.ok) {
+    const err = await res.text()
+    console.warn(`  ⚠️  upload ${filename} → ${res.status}: ${err.slice(0, 200)}`)
+    return null
+  }
+  return (await res.json()).data?.id ?? null
 }
 
 // ─── Core collections ────────────────────────────────────────────────────────
@@ -345,34 +375,74 @@ async function seedData() {
     console.log('  ⏭️  navigation (already seeded — delete all items in Directus admin to re-seed)')
   } else {
     const topNavRes = await api('POST', '/items/navigation', [
-      { label: 'Who We Are', url: '/who-we-are', sort: 1 },
-      { label: 'Regulations & Licensing', url: '/regulations', sort: 2, description: 'As a regulator, we seek a vibrant business environment where businesses thrive and consumer interests are protected.' },
-      { label: 'Programmes & Grants', url: '/programmes', sort: 3, description: 'Support for enterprises, talent and the wider ecosystem at every stage of growth.' },
-      { label: 'News & Resources', url: '/news', sort: 4 },
+      { label: 'About IMDA', url: '#', sort: 1, description: "Learn how we as the Infocomm Media Development Authority (IMDA) drive Singapore's digital transformation by building a vibrant digital economy and an inclusive digital society." },
+      { label: 'Programmes & Grants', url: '/programmes', sort: 2 },
+      { label: 'Regulations & Licences', url: '/regulations', sort: 3, description: 'As a regulator, we seek a vibrant business environment where businesses thrive and consumer interests are protected.' },
+      { label: 'Proposal Submission', url: '/proposal-submission', sort: 4 },
+      { label: 'Activities', url: '/activities', sort: 5 },
+      { label: 'Resources', url: '/resources', sort: 6, description: 'Read shareworthy content and our latest news' },
     ])
     console.log(topNavRes ? '  ✅ navigation top-level seeded' : '  ⚠️  navigation failed')
 
     if (topNavRes) {
-      // Directus wraps batch results in { data: [...] }
       const topItems = topNavRes.data ?? []
       const byLabel = Object.fromEntries(topItems.map((n) => [n.label, n.id]))
 
-      const regulationsParent = byLabel['Regulations & Licensing']
-      const programmesParent = byLabel['Programmes & Grants']
+      const aboutParent = byLabel['About IMDA']
+      const regulationsParent = byLabel['Regulations & Licences']
+      const resourcesParent = byLabel['Resources']
+
+      // Upload About IMDA nav images → collect UUIDs for image field
+      const aboutImgIds = {}
+      if (aboutParent) {
+        console.log('  📤 Uploading About IMDA nav images...')
+        for (const f of ['nav-who-we-are.webp', 'nav-research-statistics.webp', 'nav-business-innovation.webp', 'nav-emerging-technologies.webp']) {
+          aboutImgIds[f] = await uploadFile(f)
+          console.log(aboutImgIds[f] ? `    ✅ ${f} → ${aboutImgIds[f]}` : `    ⚠️  ${f} (skipped)`)
+        }
+      }
 
       const children = []
-      if (regulationsParent) {
+      if (aboutParent) {
         children.push(
-          { label: 'Regulations', url: '/regulations', sort: 1, parent: regulationsParent, description: 'IMDA has put in place guidelines, acts, and codes of practice to bring clarity to the industry and provide more informed choices for consumers.' },
-          { label: 'Licences', url: '/regulations', sort: 2, parent: regulationsParent, description: 'IMDA administers various licences, creating a level playing field for the various industry players and licensees.' },
+          { label: 'Who We Are', url: '/who-we-are', sort: 1, parent: aboutParent, description: 'Our Identity, Leadership and Accolades', image: aboutImgIds['nav-who-we-are.webp'] },
+          { label: 'Research & Statistics', url: '/research-statistics', sort: 2, parent: aboutParent, description: "Singapore's Digital Economy and Society, in numbers", image: aboutImgIds['nav-research-statistics.webp'] },
+          { label: 'Business Innovation', url: '/business-innovation', sort: 3, parent: aboutParent, description: 'Discover innovation opportunities and the different programmes we offer', image: aboutImgIds['nav-business-innovation.webp'] },
+          { label: 'Emerging Technologies & Research', url: '/emerging-technologies', sort: 4, parent: aboutParent, description: 'Enabling businesses and academia with new technologies', image: aboutImgIds['nav-emerging-technologies.webp'] },
         )
       }
-      if (programmesParent) {
+      // Upload Regulations & Licences nav images → collect UUIDs
+      const regImgIds = {}
+      if (regulationsParent) {
+        console.log('  📤 Uploading Regulations & Licences nav images...')
+        for (const f of ['nav-regulations.webp', 'nav-licences.webp']) {
+          regImgIds[f] = await uploadFile(f)
+          console.log(regImgIds[f] ? `    ✅ ${f} → ${regImgIds[f]}` : `    ⚠️  ${f} (skipped)`)
+        }
+      }
+
+      if (regulationsParent) {
         children.push(
-          { label: 'SMEs Go Digital', url: '/programmes', sort: 1, parent: programmesParent, description: 'Adopt pre-approved digital solutions to improve productivity and grow your business.' },
-          { label: 'TechSkills Accelerator', url: '/programmes', sort: 2, parent: programmesParent, description: 'Reskill and place talent into in-demand tech roles across the economy.' },
-          { label: 'Digital Leaders', url: '/programmes', sort: 3, parent: programmesParent, description: 'Build deep digital capabilities to scale and expand regionally.' },
-          { label: 'Media & Content', url: '/programmes', sort: 4, parent: programmesParent, description: "Grow Singapore's media and creative industries with dedicated support." },
+          { label: 'Regulations', url: '/regulations', sort: 1, parent: regulationsParent, description: 'IMDA has put in place a number of guidelines, acts, and codes of practices to bring clarity to the industry as well as provide more informed choices for consumers.', image: regImgIds['nav-regulations.webp'] },
+          { label: 'Licences', url: '/licences', sort: 2, parent: regulationsParent, description: 'IMDA administers various licences, creating a level playing field for the various industry players and licensees.', image: regImgIds['nav-licences.webp'] },
+        )
+      }
+
+      // Upload Resources nav images → collect UUIDs
+      const resImgIds = {}
+      if (resourcesParent) {
+        console.log('  📤 Uploading Resources nav images...')
+        for (const f of ['nav-blog.webp', 'nav-press-releases.webp', 'nav-innovative-tech.webp']) {
+          resImgIds[f] = await uploadFile(f)
+          console.log(resImgIds[f] ? `    ✅ ${f} → ${resImgIds[f]}` : `    ⚠️  ${f} (skipped)`)
+        }
+      }
+
+      if (resourcesParent) {
+        children.push(
+          { label: 'Blog', url: '/blog', sort: 1, parent: resourcesParent, description: 'Success stories and exclusive thought leadership content by IMDA', image: resImgIds['nav-blog.webp'] },
+          { label: 'Press Releases, Factsheets & Speeches', url: '/press-releases', sort: 2, parent: resourcesParent, description: 'Stay up-to-date with our latest press announcements and speeches', image: resImgIds['nav-press-releases.webp'] },
+          { label: 'Innovative Tech Companies Directory', url: '/innovative-tech-companies', sort: 3, parent: resourcesParent, description: 'Read about the companies that have been enrolled under IMDA', image: resImgIds['nav-innovative-tech.webp'] },
         )
       }
 
@@ -390,15 +460,56 @@ async function seedData() {
     return
   }
 
+  console.log('  📤 Uploading hero carousel images...')
+  const heroImgIds = {}
+  for (const f of ['hero-1.jpg', 'hero-2.jpg', 'hero-3.jpg', 'hero-4.jpg', 'hero-5.jpg']) {
+    heroImgIds[f] = await uploadFile(f)
+    console.log(heroImgIds[f] ? `    ✅ ${f} → ${heroImgIds[f]}` : `    ⚠️  ${f} (skipped)`)
+  }
+
   const pages = [
     {
       status: 'published', title: 'Home', slug: 'home',
       blocks: [
-        { collection: 'block_hero', sort: 1, item: {
-          eyebrow: 'Singapore’s Digital Future',
-          headline: 'Building a vibrant digital economy and inclusive digital society',
-          subheading: 'IMDA develops and regulates the infocomm media sector to power Singapore’s digital transformation.',
-          cta_label: 'Explore our programmes', cta_url: '/programmes', variant: 'full',
+        { collection: 'block_hero_carousel', sort: 1, item: {
+          autoplay_interval: 0,
+          slides: [
+            {
+              headline: 'Online Safety Assessment Report 2025',
+              subheading: 'IMDA identifies both improvements and weaknesses in the Designated Social Media Services\' (DSMSs) online safety measures. See how the DSMSs measure up.',
+              image: heroImgIds['hero-1.jpg'],
+              cta_label: 'Download the report',
+              cta_url: '#',
+            },
+            {
+              headline: 'Keeping Young Users Safe Online',
+              subheading: 'From 1 April 2026, designated app stores in Singapore are required to implement age assurance measures to prevent users younger than 18 from accessing and downloading age-inappropriate apps.',
+              image: heroImgIds['hero-2.jpg'],
+              cta_label: 'Learn more',
+              cta_url: '#',
+            },
+            {
+              headline: 'Solve your business challenges through digital',
+              subheading: 'Visit SMEs Go Digital (formerly known as CTO-as-a-Service), a one-stop platform that supports SMEs to reduce costs and boost profits.',
+              image: heroImgIds['hero-3.jpg'],
+              cta_label: 'Learn more',
+              cta_url: '#',
+            },
+            {
+              headline: 'Committee of Supply 2026',
+              subheading: 'Building Singapore\'s digital capability in a digital age. IMDA\'s priorities focus on thriving together in the digital age and building our digital community.',
+              image: heroImgIds['hero-4.jpg'],
+              cta_label: 'Learn more',
+              cta_url: '#',
+            },
+            {
+              headline: 'Upskill your team to get bigger in tech',
+              subheading: 'Stay relevant with tech and AI skills through our training programmes.',
+              image: heroImgIds['hero-5.jpg'],
+              cta_label: 'Learn more',
+              cta_url: '#',
+            },
+          ],
         } },
         { collection: 'block_card_grid', sort: 2, item: {
           heading: 'What we do', columns: 3,
@@ -410,7 +521,7 @@ async function seedData() {
         } },
         { collection: 'block_cta', sort: 3, item: {
           heading: 'Partner with IMDA',
-          text: 'Grants and programmes to accelerate your organisation’s digital journey.',
+          text: 'Grants and programmes to accelerate your organisation\'s digital journey.',
           button_label: 'View grants', button_url: '/programmes', variant: 'banner',
         } },
       ],
@@ -420,7 +531,7 @@ async function seedData() {
       blocks: [
         { collection: 'block_hero', sort: 1, item: {
           eyebrow: 'Who We Are', headline: 'About IMDA',
-          subheading: 'The Info-communications Media Development Authority drives Singapore’s digital transformation, develops talent, and builds a trusted, inclusive digital society.',
+          subheading: 'The Info-communications Media Development Authority drives Singapore\'s digital transformation, develops talent, and builds a trusted, inclusive digital society.',
           variant: 'split',
         } },
         { collection: 'block_rich_text', sort: 2, item: {
@@ -450,7 +561,7 @@ async function seedData() {
           cards: [
             { icon: '🏢', title: 'SMEs Go Digital', text: 'Adopt digital solutions with pre-approved support.', url: '#' },
             { icon: '💡', title: 'Digital Leaders', text: 'Build digital capabilities to scale regionally.', url: '#' },
-            { icon: '🎬', title: 'Media & Content', text: 'Grow Singapore’s media and creative industries.', url: '#' },
+            { icon: '🎬', title: 'Media & Content', text: 'Grow Singapore\'s media and creative industries.', url: '#' },
             { icon: '🧑‍💻', title: 'TechSkills Accelerator', text: 'Reskill and place talent into tech roles.', url: '#' },
           ],
         } },
@@ -471,7 +582,7 @@ async function seedData() {
         } },
         { collection: 'block_rich_text', sort: 2, item: {
           heading: 'What we regulate', align: 'left',
-          body: '<p>IMDA administers legislation across telecommunications, media and data. Our frameworks balance consumer protection with room for innovation.</p><p>From spectrum and connectivity to content standards and online safety, we set the rules that keep Singapore’s digital ecosystem fair and trusted.</p>',
+          body: '<p>IMDA administers legislation across telecommunications, media and data. Our frameworks balance consumer protection with room for innovation.</p><p>From spectrum and connectivity to content standards and online safety, we set the rules that keep Singapore\'s digital ecosystem fair and trusted.</p>',
         } },
         { collection: 'block_card_grid', sort: 3, item: {
           heading: 'Licensing areas', columns: 3,
@@ -500,7 +611,7 @@ async function seedData() {
           heading: 'Highlights', columns: 3,
           cards: [
             { icon: '📰', title: 'Media Releases', text: 'Official announcements and statements.', url: '#' },
-            { icon: '📊', title: 'Reports & Insights', text: 'Research on Singapore’s digital economy.', url: '#' },
+            { icon: '📊', title: 'Reports & Insights', text: 'Research on Singapore\'s digital economy.', url: '#' },
             { icon: '📅', title: 'Events', text: 'Conferences, workshops and industry events.', url: '#' },
           ],
         } },

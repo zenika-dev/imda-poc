@@ -98,6 +98,35 @@ export const blockSchemas = [
     ],
   },
   {
+    collection: 'block_hero_carousel',
+    name: 'Hero Carousel',
+    icon: 'view_carousel',
+    fields: [
+      {
+        field: 'slides',
+        type: 'json',
+        meta: {
+          interface: 'list',
+          options: {
+            fields: [
+              { field: 'headline', type: 'string', name: 'Headline', meta: { interface: 'input' } },
+              { field: 'subheading', type: 'string', name: 'Subheading', meta: { interface: 'input-multiline' } },
+              { field: 'image', type: 'string', name: 'Background Image URL', meta: { interface: 'input', note: 'Full image URL (https://...) or Directus file UUID' } },
+              { field: 'cta_label', type: 'string', name: 'Button Label', meta: { interface: 'input' } },
+              { field: 'cta_url', type: 'string', name: 'Button URL', meta: { interface: 'input' } },
+            ],
+          },
+        },
+      },
+      {
+        field: 'autoplay_interval',
+        type: 'integer',
+        schema: { default_value: 5000 },
+        meta: { interface: 'input', note: 'Autoplay interval in ms (0 = off)' },
+      },
+    ],
+  },
+  {
     collection: 'block_cta',
     name: 'Call To Action',
     icon: 'ads_click',
