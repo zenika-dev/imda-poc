@@ -8,7 +8,7 @@ export function useGlobals() {
 
   useEffect(() => {
     directus
-      .request(readSingleton('globals', { fields: ['*', 'logo.*'] }))
+      .request(readSingleton('globals', { fields: ['*', 'logo.*', 'favicon.*'] }))
       .then((d) => setData(d as Globals))
       .catch(() => {})
   }, [])

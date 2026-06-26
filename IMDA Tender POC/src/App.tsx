@@ -4,6 +4,7 @@ import { DesignSwitcher } from './components/DesignSwitcher'
 import { Navbar } from './components/layout/Navbar'
 import { Footer } from './components/layout/Footer'
 import Page from './pages/Page'
+import { useFavicon } from './hooks/useFavicon'
 
 // Remount Page when the slug changes so its loading state resets cleanly.
 function PageRoute() {
@@ -13,6 +14,7 @@ function PageRoute() {
 }
 
 function App() {
+  useFavicon()
   return (
     <ThemeProvider>
       <BrowserRouter>

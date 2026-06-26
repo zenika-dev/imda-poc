@@ -44,6 +44,7 @@ export interface DesignSystem {
 export interface Globals {
   site_name: string
   logo?: string | DirectusFile
+  favicon?: string | DirectusFile
   footer_text?: string
 }
 

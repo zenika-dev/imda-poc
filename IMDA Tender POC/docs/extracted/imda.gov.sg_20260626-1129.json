@@ -1,0 +1,29 @@
+{
+  "source_url": "https://www.imda.gov.sg",
+  "extracted_at": "2026-06-26T11:29:00Z",
+  "elements": [
+    {
+      "request": ".site-header__main",
+      "type": "text",
+      "matches": [
+        { "value": "About IMDA" },
+        { "value": "Programmes & Grants" },
+        { "value": "Regulations & Licences" },
+        { "value": "Proposal Submission" },
+        { "value": "Activities" },
+        { "value": "Resources" }
+      ]
+    },
+    {
+      "request": "Main Logo",
+      "type": "image",
+      "matches": [
+        {
+          "alt": "The IMDA logo represents the government's commitment to SMEs go digital, driving digital solutions, data protection and more",
+          "src": "https://www.imda.gov.sg/assets/45d45448-2de8-424a-ae25-cf45b181e3d9"
+        }
+      ]
+    }
+  ],
+  "notes": "CSS selector `.site-header__main` was treated as a heuristic — no raw DOM was available, so elements were identified from the clearly delineated header region in the markdown-converted content. Two logo asset variants found (likely desktop and mobile/condensed versions), both linked to the homepage. Favicon was not detectable from the markdown render; the standard fallback is https://www.imda.gov.sg/favicon.ico."
+}

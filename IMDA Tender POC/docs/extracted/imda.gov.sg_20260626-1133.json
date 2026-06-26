@@ -1,0 +1,69 @@
+{
+  "source_url": "https://www.imda.gov.sg",
+  "extracted_at": "2026-06-26T11:33:00Z",
+  "elements": [
+    {
+      "request": ".site-nav contents, each navitem and its element",
+      "type": "items",
+      "matches": [
+        {
+          "label": "Profile Selector",
+          "href": null,
+          "children": [
+            { "label": "Businesses", "href": "https://www.imda.gov.sg/business", "description": null },
+            { "label": "Students & Professionals", "href": "https://www.imda.gov.sg/students-and-professionals", "description": null },
+            { "label": "Public & Seniors", "href": "https://www.imda.gov.sg/public-and-seniors", "description": null }
+          ]
+        },
+        {
+          "label": "About IMDA",
+          "href": "https://www.imda.gov.sg/about-imda",
+          "children": [
+            { "label": "Who We Are", "href": "https://www.imda.gov.sg/about-imda/who-we-are", "description": "Our Identity, Leadership and Accolades" },
+            { "label": "Research & Statistics", "href": "https://www.imda.gov.sg/about-imda/research-and-statistics", "description": "Singapore's Digital Economy and Society, in numbers" },
+            { "label": "Business Innovation", "href": "https://www.imda.gov.sg/about-imda/who-we-are/innovation", "description": "Discover innovation opportunities and the different programmes we offer" },
+            { "label": "Emerging Technologies & Research", "href": "https://www.imda.gov.sg/about-imda/emerging-technologies-and-research", "description": "Enabling businesses and academia with new technologies" },
+            { "label": "Corporate Publications", "href": "https://www.imda.gov.sg/about-imda/corporate-publications", "description": "Our key highlights and results for the past year" },
+            { "label": "International Relations", "href": "https://www.imda.gov.sg/about-imda/international-relations", "description": "Our efforts to shape international rules and norms in the digital domain" },
+            { "label": "Data Protection", "href": "https://www.imda.gov.sg/about-imda/data-protection/personal-data-protection", "description": "Our efforts to build Singapore as a trusted Data Hub" },
+            { "label": "Careers at IMDA", "href": "https://www.imda.gov.sg/about-imda/careers-at-imda", "description": "Learn more about IMDA's career opportunities and join us as Architects of Singapore's Digital Future" },
+            { "label": "Media Sector", "href": "https://www.imda.gov.sg/about-imda/research-and-statistics/support-for-industry-sectors/media", "description": "Spearheading the transformation of Singapore's media landscape" }
+          ]
+        },
+        {
+          "label": "Programmes & Grants",
+          "href": "https://www.imda.gov.sg/how-we-can-help",
+          "children": []
+        },
+        {
+          "label": "Regulations & Licences",
+          "href": "https://www.imda.gov.sg/regulations-and-licensing-listing",
+          "children": [
+            { "label": "Regulations", "href": "https://www.imda.gov.sg/regulations-and-licences/regulations", "description": "Guidelines, acts, and codes of practices for industry clarity and consumer protection" },
+            { "label": "Licences", "href": "https://www.imda.gov.sg/regulations-and-licences/licensing", "description": "Various licences creating a level playing field for industry players" }
+          ]
+        },
+        {
+          "label": "Proposal Submission",
+          "href": "https://www.imda.gov.sg/proposal-submission",
+          "children": []
+        },
+        {
+          "label": "Activities",
+          "href": "https://www.imda.gov.sg/activities",
+          "children": []
+        },
+        {
+          "label": "Resources",
+          "href": null,
+          "children": [
+            { "label": "Blog", "href": "https://www.imda.gov.sg/resources/blog", "description": "Success stories and exclusive thought leadership content by IMDA" },
+            { "label": "Press Releases, Factsheets & Speeches", "href": "https://www.imda.gov.sg/resources/press-releases-factsheets-and-speeches", "description": "Latest press announcements and speeches" },
+            { "label": "Innovative Tech Companies Directory", "href": "https://www.imda.gov.sg/resources/innovative-tech-companies-directory", "description": "Companies enrolled under IMDA" }
+          ]
+        }
+      ]
+    }
+  ],
+  "notes": "CSS selector `.site-nav` was treated as a heuristic — no raw DOM available. Nav structure was identified from the clearly delineated navigation region in the markdown output. Schema adapted to a grouped `items` array (one object per top-level nav item with a `children` array) since the user requested each navitem and its sub-elements together. 'Programmes & Grants' and 'Activities' returned no detectable children from the markdown render — they may have dropdowns that require JS to expand. 'Resources' has no top-level href (dropdown-only)."
+}
